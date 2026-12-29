@@ -25,6 +25,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .up{animation:up .35s cubic-bezier(.2,.9,.3,1.2)}
 @keyframes up{from{transform:translateY(60%)}}
 @media (prefers-reduced-motion:reduce){.up{animation:none}}
+#note{position:fixed;right:8px;bottom:4px;font-size:10px;font-weight:600;opacity:.8;pointer-events:none;z-index:5}
+#mark{left:8px!important;right:auto!important;bottom:4px!important;font-size:10px!important;z-index:5}
 </style>
 </head>
 <body>
@@ -33,7 +35,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 <button id="cta" hidden>Play</button>
 <div id="tip"></div>
 <svg id="hand" viewBox="0 0 64 64" hidden><path d="M23 6c4 0 6 3 6 6v15l17 4c5 1 8 5 7 10l-3 13c-1 4-4 7-8 7H29c-3 0-6-1-8-4L9 41c-2-3-1-6 1-8 3-2 6-1 8 1V12c0-3 2-6 5-6z" fill="#fff" stroke="#0f5552" stroke-width="3" stroke-linejoin="round"/></svg>
-<div id="mark">Concept prototype by Mertkan Yılmaz</div>
+<div id="note">Test prototype. Not an official ad.</div>
+<div id="mark">Concept by Mertkan Yılmaz</div>
 <section id="lose" class="card" hidden><h1 id="loseh"></h1><p id="why"></p><button id="again" class="big">Try again</button></section>
 <section id="end" class="card" hidden><h1 id="endh"></h1><p id="endp"></p><button id="store" class="big">Play</button><button id="replay" class="small">Restart prototype</button></section>
 <script>

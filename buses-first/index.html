@@ -39,6 +39,8 @@ button:focus-visible{outline:3px solid #ffc400;outline-offset:3px}
 #toast{position:fixed;left:20px;right:20px;top:40%;margin:auto;max-width:320px;padding:16px;border-radius:14px;background:#262c3d;text-align:center;font-weight:700;font-size:17px;z-index:4}
 @media (max-height:640px){#snd,#cta{top:9px;height:36px;font-size:13px}#cta{font-size:15px}}
 @media (prefers-reduced-motion:reduce){.up,#bus{animation:none}}
+#note{position:fixed;right:8px;bottom:4px;font-size:10px;font-weight:600;opacity:.8;pointer-events:none;z-index:5}
+#mark{left:8px!important;right:auto!important;bottom:4px!important;font-size:10px!important;z-index:5}
 </style>
 </head>
 <body>
@@ -49,7 +51,8 @@ button:focus-visible{outline:3px solid #ffc400;outline-offset:3px}
 <section id="end" class="card" hidden><h1 id="endh"></h1><p id="endp"></p><button id="store" class="big">Play</button><div class="rev"></div></section>
 <section id="endc" hidden><div id="bus"><i></i><i></i><b></b><b></b><button id="busbtn">Play now</button></div><div class="rev"></div></section>
 <div id="toast" role="status" hidden>Prototype: this button would open the store page.</div>
-<div id="mark">Concept prototype by Mertkan Yılmaz</div>
+<div id="note">Test prototype. Not an official ad.</div>
+<div id="mark">Concept by Mertkan Yılmaz</div>
 <script>
 {
 /* ---------- Settings. One line per variant, so each test changes one thing ---------- */
