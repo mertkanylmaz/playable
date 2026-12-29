@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Buses First playable</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#535b70;overscroll-behavior:none}
+body{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",Nunito,system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #ffc400;outline-offset:3px}
+[hidden]{display:none!important}
+#cta{position:fixed;right:14px;top:14px;height:44px;padding:0 24px;border-radius:12px;background:#262c3d;font-weight:800;font-size:17px;box-shadow:0 4px 0 #10131d}
+#snd{position:fixed;left:14px;top:14px;height:44px;padding:0 14px;border-radius:12px;background:#d9c9a8;color:#262c3d;font-weight:700;font-size:14px}
+#mark{position:fixed;left:0;right:0;bottom:4px;text-align:center;font-size:12px;font-weight:600;color:#dfe3ee;pointer-events:none;z-index:3}
+.card{position:fixed;left:0;right:0;bottom:0;padding:26px 22px 30px;background:#c9231d;border-radius:22px 22px 0 0;text-align:center}
+.card h1{margin:0;font-size:33px;line-height:1.08;font-weight:900;text-wrap:balance}
+.card p{margin:10px auto 0;font-size:17px;line-height:1.4;max-width:21em}
+.big{display:block;width:min(100%,320px);margin:20px auto 0;height:60px;border-radius:14px;background:#fff;color:#b51b16;font-size:23px;font-weight:900;box-shadow:0 5px 0 #7f100c}
+.up{animation:up .35s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes up{from{transform:translateY(70%)}}
+/* variant C: the end card is a bus that pulls in, and its advert is the store button */
+#endc{position:fixed;left:0;right:0;bottom:0;height:300px;background:linear-gradient(#535b7000,#3b4254 42%)}
+#bus{position:absolute;left:50%;top:0;width:min(94vw,372px);height:190px;margin-left:calc(min(94vw,372px)/-2);background:#d92a23;border-radius:20px 14px 10px 10px;animation:drive .9s cubic-bezier(.15,.8,.3,1)}
+#bus i{position:absolute;left:14px;right:14px;height:40px;border-radius:8px;background:repeating-linear-gradient(90deg,#bfe3f5 0 48px,#d92a23 48px 55px)}
+#bus i:nth-of-type(1){top:13px}#bus i:nth-of-type(2){top:135px;right:70px}
+#bus b{position:absolute;bottom:-20px;width:46px;height:46px;border-radius:50%;background:#1a1e2a;border:10px solid #1a1e2a;box-shadow:inset 0 0 0 20px #aab2c4}
+#bus b:nth-of-type(1){left:44px}#bus b:nth-of-type(2){right:52px}
+#busbtn{position:absolute;left:14px;right:14px;top:60px;height:66px;border-radius:10px;background:#ffc400;color:#262c3d;font-size:28px;font-weight:900}
+@keyframes drive{from{transform:translateX(-110vw)}}
+/* below: for whoever reviews the prototype, not part of the ad */
+.rev{margin:22px auto 0;padding-top:12px;border-top:1px solid #ffffff55;max-width:340px;font-size:13px;font-weight:600}
+#endc .rev{position:absolute;left:14px;right:14px;bottom:24px;margin:0 auto;padding-top:0;border:0;text-align:center}
+.rev div{display:flex;gap:6px;margin-top:8px}
+.rev button{flex:1;height:44px;padding:0 2px;border-radius:9px;background:#0000002e;font-size:13px;font-weight:700}
+.rev button[aria-pressed=true]{background:#fff;color:#262c3d}
+#toast{position:fixed;left:20px;right:20px;top:40%;margin:auto;max-width:320px;padding:16px;border-radius:14px;background:#262c3d;text-align:center;font-weight:700;font-size:17px;z-index:4}
+@media (max-height:640px){#snd,#cta{top:9px;height:36px;font-size:13px}#cta{font-size:15px}}
+@media (prefers-reduced-motion:reduce){.up,#bus{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Puzzle board: tap a bus to send it to a bay"></canvas>
+<button id="snd" aria-pressed="false">Sound on</button>
+<button id="cta" hidden>Play</button>
+<section id="lose" class="card" hidden><h1 id="loseh"></h1><p id="why"></p><button id="again" class="big">Try again</button></section>
+<section id="end" class="card" hidden><h1 id="endh"></h1><p id="endp"></p><button id="store" class="big">Play</button><div class="rev"></div></section>
+<section id="endc" hidden><div id="bus"><i></i><i></i><b></b><b></b><button id="busbtn">Play now</button></div><div class="rev"></div></section>
+<div id="toast" role="status" hidden>Prototype: this button would open the store page.</div>
+<div id="mark">Concept prototype by Mertkan Yılmaz</div>
+<script>
+{
+/* ---------- Settings. One line per variant, so each test changes one thing ---------- */
+const BASE = {
+  BAYS: 3,            // places where a bus can wait
+  AUTO_FIRST: false,  // the first bus leaves by itself
+  END: 'card',        // 'card' or 'bus'
+  TRIES: 2, HOOK: 1.7, IDLE_END: 15, IDLE_NUDGE: 6,
+  FLOW: 6.5, FLOW_IDLE: 2.4   // passengers per second at the gate, with and without a bus waiting
+};
+const VARIANTS = {
+  base:{name:'Base'},
+  a:{name:'A Opening', AUTO_FIRST:true},
+  b:{name:'B Easier', BAYS:4},
+  c:{name:'C End card', END:'bus'}
+};
+/* The level. Bus: column, row, direction (0 right 1 down 2 left 3 up), colour */
+const COLS=5, ROWS=6, SEATS=6, LOOP=16, FIRST=4;
+const LEVEL=[[2,1,2,0],[2,4,2,1],[0,2,0,0],[3,2,1,3],[3,0,0,0],[0,5,0,1],[0,3,2,2],[4,4,1,1],[1,0,1,0],[4,1,3,2],[2,5,0,3]];
+const QUEUE='111000222222111333000000111222000000111333000333000111000111333222';
+const COL=[['#e5342c','#a81812','#ff8078'],['#2f6fe4','#1a479f','#83aeff'],['#ffc400','#bd8600','#ffe27a'],['#22ad68','#107243','#7ae0ab']];
+const NAME=['red','blue','yellow','green'];
+
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d');
+const DW=390,DH=796,CELL=58,FX=50,FY=408,BAYY=325,LANE=391,LX=163,LY=176,RX=120,RY=58;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let W,H,K,OX,OY,CFG,variant,buses,loop,feed,phase,feedShift,fly,bits,state,t,stateT,idle,tries=0,touched=false,sent,left,stuck,tip,tipT,cam,over=false,won=false;
+
+/* even spacing round the oval: 0 is where people join (right), .75 is the gate (bottom) */
+const OVAL=(()=>{const p=[];let s=0,a=[LX+RX,LY];for(let i=0;i<=720;i++){const q=-i/720*Math.PI*2,b=[LX+RX*Math.cos(q),LY+RY*Math.sin(q)];s+=Math.hypot(b[0]-a[0],b[1]-a[1]);p.push([s,b[0],b[1]]);a=b}
+  const o=[];let j=0;for(let i=0;i<=400;i++){while(j<720&&p[j][0]<s*i/400)j++;o.push([p[j][1],p[j][2]])}return o})();
+const oval=u=>OVAL[Math.round(((u%1)+1)%1*400)];
+const GATE=[LX,LY+RY];
+const bayX=i=>DW/2+(i-(CFG.BAYS-1)/2)*(CFG.BAYS>3?66:74);
+
+/* ---------- Sound ---------- */
+let ac=null,mute=false;
+const wake=()=>{if(mute)return;try{ac=ac||new(window.AudioContext||webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(_){}};
+function beep(f,d,type='sine',v=.12,f2=f){if(!ac||mute||ac.state!=='running')return;const o=ac.createOscillator(),a=ac.createGain(),n=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f2,n+d);a.gain.setValueAtTime(v,n);a.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(a).connect(ac.destination);o.start(n);o.stop(n+d)}
+const honk=()=>{beep(392,.22,'square',.045);beep(494,.22,'square',.045)};
+
+/* ---------- Rules ---------- */
+const DX=[1,0,-1,0],DY=[0,1,0,-1];
+const cells=b=>b.d%2?[[b.cx,b.cy],[b.cx,b.cy+1]]:[[b.cx,b.cy],[b.cx+1,b.cy]];
+function blocker(b){
+  const occ=new Map();for(const o of buses)if(o.st==='lot')for(const c of cells(o))occ.set(c.join(),o);
+  let [x,y]=cells(b)[b.d<2?1:0];
+  for(;;){x+=DX[b.d];y+=DY[b.d];if(x<0||y<0||x>=COLS||y>=ROWS)return null;const o=occ.get(x+','+y);if(o)return o}
+}
+function reset(){
+  CFG={...BASE,...VARIANTS[variant]};
+  buses=LEVEL.map(([cx,cy,d,c],i)=>{const h=d%2===0;return{i,cx,cy,d,c,x:FX+(cx+(h?1:.5))*CELL,y:FY+(cy+(h?.5:1))*CELL,a:d*Math.PI/2,s:1,st:'lot',on:0,due:0,bump:0,shake:0,bay:-1}});
+  loop=[...QUEUE.slice(0,LOOP)].map(Number).reverse();feed=[...QUEUE.slice(LOOP)].map(Number);
+  /* index i sits at (i+phase)/LOOP; the first in the queue must reach the gate first */
+  loop=loop.map((_,i)=>loop[(i+LOOP-13)%LOOP]);
+  phase=0;phaseF=0;feedShift=0;fly=[];bits=[];left=QUEUE.length;sent=0;stuck=0;idle=0;stateT=0;won=false;
+  state=tries===0&&!calm?'hook':'play';t=0;cam=state==='hook'?1:0;
+  say(state==='hook'?'Rush hour!':firstTip());
+  for(const i of['lose','end','endc'])$(i).hidden=true;
+}
+const firstTip=()=>CFG.AUTO_FIRST?'Each bus takes its own colour':'Tap this bus';
+const say=s=>{tip=s;tipT=0};
+function send(b){
+  const o=blocker(b);
+  if(o){b.bump=1;o.shake=1;beep(150,.12,'square',.05,110);return false}
+  const used=new Set(buses.filter(q=>q.bay>=0).map(q=>q.bay));let bay=0;while(used.has(bay))bay++;
+  if(bay>=CFG.BAYS){say('Wait for a free bay');b.shake=1;beep(150,.12,'square',.05,110);return false}
+  const p=[[b.x,b.y]],bx=bayX(bay),L=FX-26,Rr=FX+COLS*CELL+26,B=FY+ROWS*CELL+4;
+  if(b.d===0)p.push([Rr,b.y],[Rr,LANE]);
+  if(b.d===2)p.push([L,b.y],[L,LANE]);
+  if(b.d===3)p.push([b.x,LANE]);
+  if(b.d===1){const s=b.x<DW/2?L:Rr;p.push([b.x,B],[s,B],[s,LANE])}
+  p.push([bx,LANE],[bx,BAYY]);
+  b.bay=bay;b.st='drive';b.path=p;b.leg=0;sent++;beep(180,.25,'sawtooth',.04,320);
+  if(sent===1)say(`Only ${CFG.BAYS} bays. Choose well!`);
+  return true;
+}
+function gateStep(){
+  // whoever is at the gate boards if a waiting bus has their colour
+  const i=((12-phase)%LOOP+LOOP)%LOOP,c=loop[i];
+  if(c>=0){const b=buses.filter(b=>b.st==='bay'&&b.c===c&&b.due<SEATS).sort((a,b)=>b.due-a.due)[0];
+    if(b){b.due++;loop[i]=-1;fly.push({c,b,k:0})}}
+  const j=((-phase)%LOOP+LOOP)%LOOP;
+  if(loop[j]<0&&feed.length){loop[j]=feed.shift();feedShift=1}
+}
+function drive(b,d,speed){
+  let m=speed*d;
+  while(m>0&&b.leg<b.path.length-1){const q=b.path[b.leg+1],dx=q[0]-b.x,dy=q[1]-b.y,l=Math.hypot(dx,dy);
+    if(l<=m){b.x=q[0];b.y=q[1];b.leg++;m-=l}else{b.x+=dx/l*m;b.y+=dy/l*m;m=0}
+    if(l>1){b.to=Math.atan2(dy,dx)}}
+  if(b.to!=null){const e=Math.atan2(Math.sin(b.to-b.a),Math.cos(b.to-b.a));b.a+=e*Math.min(1,d*17)}
+  return b.leg>=b.path.length-1;
+}
+function step(d){
+  t+=d;stateT+=d;tipT+=d;if(state==='play')idle+=d;
+  if(state==='hook'){cam=1-ease(Math.max(0,(t-CFG.HOOK*.55)/(CFG.HOOK*.45)));if(t>=CFG.HOOK)startPlay()}
+  if(state==='play'&&CFG.AUTO_FIRST&&!sent&&stateT>.5)send(buses[FIRST]);
+  // queue
+  const waiting=buses.some(b=>b.st==='bay'&&b.due<SEATS),was=Math.floor(phaseF);
+  if(state!=='hook'||waiting)phaseF+=d*(waiting?CFG.FLOW:CFG.FLOW_IDLE)*(sent===LEVEL.length?1.5:1);
+  for(let k=was+1;k<=Math.floor(phaseF);k++){phase=k;gateStep()}
+  feedShift=Math.max(0,feedShift-d*7);
+  for(const f of fly){f.k+=d*4.2;if(f.k>=1){f.b.on++;f.b.pop=1;left--;beep(420+f.b.on*70,.09,'sine',.13,560+f.b.on*70)}}
+  fly=fly.filter(f=>f.k<1);
+  for(const b of buses){
+    b.bump=Math.max(0,b.bump-d*4);b.shake=Math.max(0,b.shake-d*3);b.pop=Math.max(0,(b.pop||0)-d*6);
+    if(b.st==='drive'){b.s+=((b.leg>=b.path.length-2?.8:1)-b.s)*Math.min(1,d*10);if(drive(b,d,760)){b.st='bay';b.a=-Math.PI/2;b.s=.8;b.to=null}}
+    if(b.st==='bay'&&b.on===SEATS){b.st='leave';b.bay=-1;b.path=[[b.x,b.y],[b.x,262],[DW+140,262]];b.leg=0;honk();
+      for(let i=0;i<12;i++)bits.push({x:b.x,y:b.y,vx:(Math.random()-.5)*300,vy:-Math.random()*280,l:.7,c:b.c})}
+    if(b.st==='leave'&&drive(b,d,560))b.st='gone';
+  }
+  for(const p of bits){p.l-=d;p.vy+=700*d;p.x+=p.vx*d;p.y+=p.vy*d}bits=bits.filter(p=>p.l>0);
+  if(state==='play'){
+    if(left===0){state='won';stateT=0;say('')}
+    else{
+      const bay=buses.filter(b=>b.st==='bay');
+      const full=bay.length===CFG.BAYS&&!fly.length&&(!feed.length||loop.every(c=>c>=0))&&!bay.some(b=>loop.includes(b.c));
+      stuck=full?stuck+d:0;
+      if(stuck>1.1){state='lost';stateT=0;tries++;beep(300,.5,'triangle',.12,120);tries>=CFG.TRIES?end():lose()}
+      else if(!touched&&idle>CFG.IDLE_END)end();
+    }
+  }
+  if(state==='won'&&stateT>.9)end();
+}
+let phaseF=0;
+const ease=x=>{x=Math.min(1,x);return x*x*(3-2*x)};
+function startPlay(){state='play';stateT=0;idle=0;cam=0;say(firstTip())}
+function lose(){
+  const cs=[...new Set(buses.filter(b=>b.st==='bay').map(b=>NAME[b.c]))];
+  $('loseh').textContent=left<=24?`So close! ${left} left`:'No free bay!';
+  $('why').textContent=`The bays are full, but nobody in the ring needs a ${cs.join(', ').replace(/, (\w+)$/,' or $1')} bus.`;
+  show('lose');
+}
+function end(){
+  won=left===0;state='end';
+  if(CFG.END==='bus'){show('endc');honk()}
+  else{$('endh').textContent=won?'Everyone’s on board!':'Can you clear the stop?';$('endp').textContent=won?'The next stop is busier.':'Pick the right bus first.';show('end')}
+  $('cta').hidden=true;
+}
+function show(i){const e=$(i);e.hidden=false;e.classList.remove('up');void e.offsetWidth;if(i!=='endc')e.classList.add('up')}
+
+/* ---------- Drawing ---------- */
+const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+function bus(b){
+  const l=CELL*1.84*b.s,w=CELL*.76*b.s,co=COL[b.c],up=11*b.s;let x=b.x,y=b.y;
+  if(b.bump){const k=Math.sin(b.bump*Math.PI)*8;x+=DX[b.d]*k;y+=DY[b.d]*k}
+  if(b.shake)x+=Math.sin(b.shake*28)*3*b.shake;
+  if(b.nudge)y-=b.nudge;
+  const slab=(dy,c,gx=0)=>{g.save();g.translate(x,y+dy);g.rotate(b.a);g.fillStyle=c;rr(-l/2+gx,-w/2+gx,l-gx*2,w-gx*2,w*.24);g.fill();g.restore()};
+  slab(up+5,'rgba(15,18,30,.35)');
+  // stacked slices give the two decks their height
+  for(let i=up;i>-1;i-=1)slab(i,(i>up*.62&&i<up*.86)||(i>up*.16&&i<up*.42)?'#cfe9f7':co[1]);
+  slab(-1,co[0]);
+  g.save();g.translate(x,y-1);g.rotate(b.a);
+  g.fillStyle=co[2];rr(-l*.44,-w*.38,l*.8,w*.13,w*.06);g.fill();
+  g.fillStyle='#25304a';rr(l*.385,-w*.36,l*.075,w*.72,w*.08);g.fill();
+  if(b.st==='lot'||b.st==='drive'){g.fillStyle='#fff';g.beginPath();const q=w*.2;g.moveTo(l*.27,0);g.lineTo(l*.06,-q*1.35);g.lineTo(l*.06,-q*.5);g.lineTo(-l*.26,-q*.5);g.lineTo(-l*.26,q*.5);g.lineTo(l*.06,q*.5);g.lineTo(l*.06,q*1.35);g.closePath();g.fill()}
+  else for(let i=0;i<SEATS;i++){g.fillStyle=i<b.on?'#fff':co[1];g.beginPath();g.arc(-l*.3+(i%3)*l*.24,(i<3?-1:1)*w*.19,w*.13*(i===b.on-1?1+b.pop*.5:1),0,7);g.fill()}
+  g.restore();
+}
+function man(x,y,c,s=1,bob=0){
+  const co=COL[c];y-=Math.abs(Math.sin(bob))*3;
+  g.fillStyle='rgba(60,45,20,.18)';g.beginPath();g.ellipse(x,y+13*s,11*s,4*s,0,0,7);g.fill();
+  g.fillStyle=co[1];rr(x-10*s,y-6*s,20*s,20*s,9*s);g.fill();
+  g.fillStyle=co[0];rr(x-10*s,y-7*s,20*s,17*s,8*s);g.fill();
+  g.beginPath();g.arc(x,y-11*s,8.5*s,0,7);g.fill();
+  g.fillStyle=co[2];g.beginPath();g.arc(x-2.5*s,y-14*s,3*s,0,7);g.fill();
+}
+const feedAt=k=>{const s=k*26;return s<34?[LX+RX+s*.9,LY-s*.45]:[LX+RX+30.6+(s-34)*.62,LY-15.3-(s-34)*.74]};
+function text(s,x,y,z,fill,line){g.font=`900 ${z}px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';if(line){g.strokeStyle=line;g.lineWidth=z*.24;g.strokeText(s,x,y)}g.fillStyle=fill;g.fillText(s,x,y)}
+function view(){ // camera: 1 is close on the buses, 0 is the whole board
+  const z=1+cam*.95,px=DW/2,py=FY+CELL*2.2;
+  return{z:K*z,x:W/2-(px*cam+DW/2*(1-cam))*K*z,y:H*(.5)*cam+(OY)*(1-cam)-(py*cam)*K*z};
+}
+function draw(){
+  const r=cv.width/W,v=view();
+  g.setTransform(r,0,0,r,0,0);g.fillStyle='#f1e4c9';g.fillRect(0,0,W,H);
+  g.setTransform(r*v.z,0,0,r*v.z,r*v.x,r*v.y);
+  // car park and road, drawn past the screen edge so every shape of phone is covered
+  g.fillStyle='#535b70';g.fillRect(-2000,252,5000,3000);
+  g.fillStyle='#d9c9a8';g.fillRect(-2000,246,5000,7);
+  g.strokeStyle='#6f7890';g.lineWidth=2.5;g.beginPath();
+  for(let i=0;i<=COLS;i++){g.moveTo(FX+i*CELL,FY+6);g.lineTo(FX+i*CELL,FY+ROWS*CELL)}g.stroke();
+  for(let i=0;i<CFG.BAYS;i++){const x=bayX(i),bad=stuck>0&&Math.sin(stuck*18)>0;g.fillStyle=bad?'#c9231d':'#3b4254';rr(x-28,BAYY-52,56,104,9);g.fill();g.strokeStyle='#f1e4c9';g.lineWidth=3;g.setLineDash([10,7]);g.stroke();g.setLineDash([])}
+  // ring
+  g.fillStyle='#d9c9a8';g.beginPath();g.ellipse(LX,LY+5,RX+23,RY+23,0,0,7);g.fill();
+  g.strokeStyle='#d9c9a8';g.lineWidth=36;g.lineCap='round';g.beginPath();const e=feedAt(1),e2=feedAt(14);g.moveTo(LX+RX,LY+5);g.lineTo(e[0]+6,e[1]+5);g.lineTo(e2[0],e2[1]+5);g.stroke();
+  g.fillStyle='#f1e4c9';g.beginPath();g.ellipse(LX,LY+4,RX-24,RY-23,0,0,7);g.fill();
+  g.fillStyle='#d9c9a8';g.fillRect(GATE[0]-19,GATE[1],38,24);
+  if(left>0){text(left,LX,LY-3,30,'#262c3d');text('to pick up',LX,LY+18,12,'#262c3d')}
+  const ppl=[];
+  for(let k=Math.min(feed.length,13)-1;k>=0;k--){const p=feedAt(k+.95+feedShift);ppl.push([p[0],p[1],feed[k],k])}
+  loop.forEach((c,i)=>{if(c>=0){const p=oval((i+phaseF)/LOOP);ppl.push([p[0],p[1],c,i])}});
+  ppl.sort((a,b)=>a[1]-b[1]);for(const[x,y,c,i]of ppl)man(x,y,c,1,calm?0:t*7+i*1.3);
+  // buses
+  const nud=idle>CFG.IDLE_NUDGE&&sent&&state==='play'&&!calm;
+  for(const b of buses)b.nudge=nud&&b.st==='lot'&&!blocker(b)?Math.max(0,Math.sin(t*6))*5:state==='hook'&&!calm?Math.abs(Math.sin(t*16+b.i))*1.2:0;
+  for(const s of['lot','leave','bay','drive'])buses.filter(b=>b.st===s).sort((a,b)=>a.y-b.y).forEach(bus);
+  for(const f of fly){const k=f.k;man(GATE[0]+(f.b.x-GATE[0])*k,GATE[1]+(f.b.y-GATE[1])*k-Math.sin(k*Math.PI)*24,f.c,1-k*.35)}
+  for(const p of bits){g.globalAlpha=Math.min(1,p.l*2.5);g.fillStyle=COL[p.c][0];g.fillRect(p.x-4,p.y-4,8,8)}g.globalAlpha=1;
+  // hand
+  if(state==='play'&&!sent&&!CFG.AUTO_FIRST){const b=buses[FIRST],k=calm?0:Math.max(0,Math.sin(t*5));hand(b.x+4,b.y+8+k*9)}
+  // headline
+  g.setTransform(r,0,0,r,0,0);
+  if(state==='hook')text(tip,W/2,H*.16,Math.min(W*.155,H*.1),'#fff','#c9231d');
+  else if(tip&&state==='play'&&(tipT<4||!sent))text(tip,W/2,OY+82*K,23*K,'#262c3d','#f1e4c9');
+}
+function hand(x,y){g.save();g.translate(x,y);g.scale(.95,.95);g.fillStyle='#fff';g.strokeStyle='#262c3d';g.lineWidth=3;g.lineJoin='round';g.beginPath();g.moveTo(0,0);g.bezierCurveTo(5,0,7,3,7,7);g.lineTo(7,22);g.lineTo(24,26);g.bezierCurveTo(30,28,32,32,31,37);g.lineTo(28,49);g.bezierCurveTo(27,54,23,57,18,57);g.lineTo(6,57);g.bezierCurveTo(2,57,-1,55,-3,52);g.lineTo(-15,36);g.bezierCurveTo(-18,31,-12,26,-7,30);g.lineTo(-7,7);g.bezierCurveTo(-7,3,-5,0,0,0);g.closePath();g.fill();g.stroke();g.restore()}
+function size(){
+  const r=Math.min(2.5,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=Math.round(W*r);cv.height=Math.round(H*r);
+  K=Math.min(W/DW,H/DH);OX=(W-DW*K)/2;OY=(H-DH*K)/2;
+}
+
+/* ---------- Input ---------- */
+function touch(){touched=true;idle=0;wake();if(state==='hook'||state==='play')$('cta').hidden=false}
+cv.addEventListener('pointerdown',e=>{
+  touch();if(state!=='hook'&&state!=='play')return;
+  const v=view(),x=(e.clientX-v.x)/v.z,y=(e.clientY-v.y)/v.z;
+  const hit=buses.filter(b=>b.st==='lot').find(b=>cells(b).some(([a,c])=>x>=FX+a*CELL&&x<FX+(a+1)*CELL&&y>=FY+c*CELL&&y<FY+(c+1)*CELL));
+  if(state==='hook')startPlay();
+  if(hit)send(hit);
+});
+const store=()=>{touch();$('toast').hidden=false;clearTimeout(store.id);store.id=setTimeout(()=>$('toast').hidden=true,2200)};
+$('store').onclick=$('busbtn').onclick=$('cta').onclick=store;
+$('again').onclick=()=>{touch();reset()};
+$('snd').onclick=()=>{mute=!mute;wake();$('snd').textContent=mute?'Sound off':'Sound on';$('snd').setAttribute('aria-pressed',mute)};
+function restart(v){variant=v;tries=0;touched=false;phaseF=0;$('cta').hidden=true;$('toast').hidden=true;
+  document.querySelectorAll('.rev button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));reset()}
+document.querySelectorAll('.rev').forEach(r=>{r.append('For reviewers: play again as');const d=document.createElement('div');
+  for(const k in VARIANTS){const b=document.createElement('button');b.textContent=VARIANTS[k].name;b.dataset.v=k;b.onclick=()=>{wake();restart(k)};d.append(b)}r.append(d)});
+addEventListener('resize',size);
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+const want=(new URLSearchParams(location.search).get('v')||'base').toLowerCase();
+size();restart(want in VARIANTS?want:'base');
+let last=performance.now();
+const tick=n=>{const d=Math.min(.05,Math.max(0,(n-last)/1000));last=n;step(d);draw();requestAnimationFrame(tick)};
+requestAnimationFrame(tick);
+window.proto={get:()=>({state,variant,t:+t.toFixed(2),left,sent,tries,tip,stuck,won,cta:!$('cta').hidden,ring:loop.join(''),bays:buses.filter(b=>b.bay>=0).map(b=>NAME[b.c]+b.on+b.st)}),
+  at:i=>{const v=view(),b=buses[i];return[b.x*v.z+v.x,b.y*v.z+v.y]},free:()=>buses.filter(b=>b.st==='lot'&&!blocker(b)).map(b=>b.i),step};
+}
+</script>
+</body>
+</html>
