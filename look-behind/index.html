@@ -48,16 +48,17 @@ const CFG = {
   AUTO_TURN: true,        // the object looks for a shot by itself before a loss (check 4)
   AUTO_FINISH: true,      // the last cubes clear by themselves (check 5)
   TRIES: 2,               // first try plus one restart (check 6)
-  // Front of each queue first. R red, B blue, Y yellow, C cream (check 7)
-  LANES: ['RYB', 'YB', 'YYYC'],
+  // Front of each queue first. R red, B blue, Y yellow, K black, C cream (check 7)
+  LANES: ['RYB', 'YB', 'KYYYC'],
+  AUTO_BLUE: true,        // the first yellow is followed at once by the blue behind it, so something always happens
   AUTO_OPEN: true,        // the ad sends the red shooter by itself, then waits for the player
   OPEN_AT: 0.9, IDLE_TURN: 6, IDLE_END: 15, SHOT: 0.045
 };
-const COL = {R:['#ef4b3a','#c93527','#ff7a68'],B:['#2f74ee','#1f55b8','#5f9bff'],Y:['#ffc21c','#db9a00','#ffdc6b'],C:['#f7ead2','#d8c4a0','#fffaf0']};
-const NAME = {R:'Red',B:'Blue',Y:'Yellow',C:'Cream'};
+const COL = {R:['#ef4b3a','#c93527','#ff7a68'],B:['#2f74ee','#1f55b8','#5f9bff'],Y:['#ffc21c','#db9a00','#ffdc6b'],C:['#f7ead2','#d8c4a0','#fffaf0'],K:['#2a2d36','#15171c','#525865']};
+const NAME = {R:'Red',B:'Blue',Y:'Yellow',C:'Cream',K:'Black'};
 const $ = i => document.getElementById(i), cv = $('c'), g = cv.getContext('2d');
 let W=0,H=0,U=0,cx=0,cy=0,S=0;
-let cubes,map,lanes,bench,shots,bits,state,tries=0,t=0,rot,rotTo=null,M,spin=[0,0],drag=null,turned,sentAny,touched,searching,finish,ctaOn=false,opened=false,openT=0,peek=false,cardT=0,won=false,stateT=0;
+let cubes,map,lanes,bench,shots,bits,state,tries=0,t=0,rot,rotTo=null,M,spin=[0,0],drag=null,turned,sentAny,touched,searching,finish,ctaOn=false,opened=false,openT=0,peek=false,cardT=0,won=false,follow=null,blued=false,waitC='B',need=0,nudge=0,stateT=0;
 const PITCH=0.38;
 /* rotation as a quaternion, so the object can turn in every direction */
 const qa=(x,y,z,a)=>{const s=Math.sin(a/2);return[x*s,y*s,z*s,Math.cos(a/2)]};
@@ -79,14 +80,18 @@ function build(){
     const shell=x===-3||x===3||y===0||y===5||z===2; add(x,y,z,shell?'C':'Y');
   }
   for(let x=-2;x<=2;x++)for(let y=1;y<5;y++)for(const z of[-2,-3])add(x,y,z,'B');
-  for(const x of[-2,-1,1,2])for(const y of[3,4])add(x,y,3,'R');
-  for(let x=-2;x<=2;x++)add(x,1,3,'R');
-  add(0,6,0,'R');add(0,7,0,'R');
+  for(const x of[-2,-1,1,2])for(const y of[3,4])add(x,y,3,'K'); // eyes: black, with a black shooter in the queue
+  for(let x=-2;x<=2;x++)add(x,1,3,'R');add(-2,2,3,'R');add(2,2,3,'R'); // smile
+  // eyes, head, arms and feet stay after the red smile is gone, so it still reads as a robot
+  for(const x of[-4,4])for(const y of[1,2,3])add(x,y,1,'C');
+  for(const x of[-2,2])add(x,-1,1,'C');
+  add(0,6,0,'C');add(0,7,0,'R');
 }
 function reset(){
   build();
   const n={},k={};for(const o of cubes)n[o.c]=(n[o.c]||0)+1;
   for(const c of CFG.LANES.join(''))k[c]=(k[c]||0)+1;
+  follow=null;blued=false;need=0;nudge=0;
   lanes=CFG.LANES.map(l=>[...l].map(c=>({c,n:Math.round(n[c]/k[c]),cool:0,x:0,y:0,s:0})));
   bench=Array(CFG.BENCH).fill(null);shots=[];bits=[];
   state='play';stateT=0;rot=FRONT;rotTo=null;spin=[0,0];M=mat(rot);opened=!CFG.AUTO_OPEN;peek=false;openT=0;turned=false;sentAny=false;searching=null;finish=false;drag=null;
@@ -125,17 +130,21 @@ function target(c,a){
 function send(i,auto){
   if((!opened&&!auto)||state!=='play'||finish||searching||!lanes[i].length)return false;
   const b=bench.indexOf(null);if(b<0)return false;
+  if(CFG.AUTO_BLUE&&!auto&&!blued&&lanes[i][0].c==='Y'){
+    if(lanes[i][1]?.c!=='B'){nudge=.45;lanes[i][0].wig=.45;tone(170,.1);return false} // the first yellow must have blue behind it
+    blued=true;follow={i,at:.45};
+  }
   const s=lanes[i].shift();bench[b]=s;s.cool=.28;if(!auto)sentAny=true;stateT=0;
   tone(330,.07);return true;
 }
 function place(now){
   const {bx,by,bw,lx,ly,lw,lh}=geo();
   bench.forEach((s,i)=>{if(s){s.tx=bx+(i-(bench.length-1)/2)*bw;s.ty=by;s.ts=1}});
-  lanes.forEach((l,i)=>l.forEach((s,j)=>{s.tx=lx+(i-1)*lw;s.ty=ly+j*lh;s.ts=j?0.8:1;if(now){s.x=s.tx;s.y=s.ty;s.s=s.ts}}));
+  lanes.forEach((l,i)=>l.forEach((s,j)=>{s.tx=lx+(i-1)*lw;s.ty=ly+j*lh+(j?H*.007:0);s.ts=j?0.8:1;if(now){s.x=s.tx;s.y=s.ty;s.s=s.ts}}));
 }
 function geo(){
   const bw=Math.min(U*.21,(U*.86)/CFG.BENCH);
-  return{bx:cx,by:H*.635,bw,lx:cx,ly:H*.755,lw:U*.25,lh:H*.062}
+  return{bx:cx,by:H*.635,bw,lx:cx,ly:H*.738,lw:U*.25,lh:H*.047}
 }
 function lose(){
   state='lost';stateT=0;tries++;tone(150,.35,'sawtooth');
@@ -190,7 +199,7 @@ function step(d){
     if(stateT>1.7&&$('lose').hidden){if(tries>=CFG.TRIES)endCard(false);else{$('lose').hidden=false;$('lose').classList.add('up')}}
   }
   if(state==='won'&&stateT>1.1)endCard(true);
-  M=mat(rot);if(state==='play'&&M[2][2]<-.25)turned=true; // the back has been seen
+  M=mat(rot);if(state==='play'&&(M[2][2]<-.25||cubes.some(o=>o.c==='B'&&o.gone)))turned=true; // the back has been seen
   hints();
 }
 function play(d){
@@ -202,6 +211,10 @@ function play(d){
     if(!peek&&t>CFG.IDLE_TURN){peek=true;rotTo=BACK}   // nobody touched it: show what is behind
     if(t>CFG.IDLE_END){endCard(false);return}
   }
+  if(follow&&(follow.at-=d)<=0){const i=follow.i;follow=null;if(lanes[i][0]?.c==='B')send(i,true)}
+  // a blue or black shooter is waiting and its cubes are on the far side: ask for the turn, and help after 4 s
+  const wait=!finish&&!shots.length&&!follow&&bench.find(s=>s&&'BK'.includes(s.c)&&s.cool<=0&&!target(s.c,M));if(wait)waitC=wait.c;
+  need=wait?need+(drag?0:d):0;if(need>4&&!rotTo&&!drag){rotTo=waitC==='K'?FRONT:BACK;need=.01}
   if(searching){if(!rotTo)searching=null;return}
   let busy=shots.length>0||!!rotTo||(!!drag&&bench.every(Boolean));
   bench.forEach((s,i)=>{
@@ -238,15 +251,18 @@ function burst(){for(let i=0;i<90;i++){const a=Math.random()*6.28,v=200+Math.ran
 function tips(s){if($('tip').textContent!==s)$('tip').textContent=s}
 function hints(){
   const h=$('hand');let x=null,y;
-  if(state==='play'&&tries===0&&!finish&&!searching){
+  for(const l of lanes)if(l[0]?.wig>0)l[0].wig-=1/60;
+  if(state==='play'&&need>.15&&!searching){
+    const k=(t%1.8)/1.8;x=cx+U*(.22-.44*Math.min(1,k*1.3));y=cy+U*.06;tips(`${NAME[waitC]} is behind. Turn it!`);
+  }else if(state==='play'&&tries===0&&!finish&&!searching){
     
     const red=cubes.some(o=>o.c==='R'&&!o.gone);
     if(red)tips('Can you clear the robot?');
     else if(!turned){
       const k=(t%1.8)/1.8;x=cx+U*(.22-.44*Math.min(1,k*1.3));y=cy+U*.06;tips("What's hiding behind?");
     }else if(!sentAny){
-      const s=lanes[1][0],k=(t%1.6)/1.6;if(s){x=s.x-10;y=s.y+4+(k<.35?(.35-k)*70:0)}tips('Only 3 spots. Choose well!');
-    }else tips('');
+      const s=lanes[1][0],k=(t%1.6)/1.6;if(s){x=s.x-10;y=s.y+4+(k<.35?(.35-k)*70:0)}tips('Now send a shooter!');
+    }else tips(!follow&&cubes.some(o=>o.c==='B'&&o.gone)?'Only 3 spots. Choose well!':'');
   }else if(state!=='end')tips('');
   h.hidden=x===null;if(x!==null)h.style.transform=`translate(${x}px,${y}px)`;
 }
@@ -283,20 +299,20 @@ function draw(){
   const G=geo(),bw=G.bw*CFG.BENCH+U*.04,bh=U*.19;
   g.fillStyle='#0f5552';rr(cx-bw/2,G.by-bh/2,bw,bh,bh*.3);g.fill();
   for(let i=0;i<CFG.BENCH;i++){const x=cx+(i-(CFG.BENCH-1)/2)*G.bw;g.fillStyle='#1a6b67';rr(x-G.bw*.43,G.by-bh*.4,G.bw*.86,bh*.8,bh*.24);g.fill()}
-  for(let j=3;j>=0;j--)for(const l of lanes)if(l[j])shooter(l[j],j);
+  for(let j=4;j>=0;j--)for(const l of lanes)if(l[j])shooter(l[j],j);
   for(const s of bench)if(s)shooter(s,0);
   for(const s of shots){const p=proj(s.o.x,s.o.y,s.o.z),k=Math.min(1,s.t);g.fillStyle=COL[s.c][2];g.beginPath();g.arc(s.x+(p[0]-s.x)*k,s.y+(p[1]-s.y)*k,S*.3,0,7);g.fill()}
   for(const b of bits){g.globalAlpha=Math.min(1,b.l*2);g.fillStyle=COL[b.c][0];g.fillRect(b.x-b.r,b.y-b.r,b.r*2,b.r*2)}
   g.globalAlpha=1;
 }
 function shooter(s,j){
-  const r=U*.074*s.s,x=s.x,y=s.y,c=COL[s.c];
+  const r=U*.074*s.s,x=s.x+(s.wig>0?Math.sin(s.wig*50)*5:0),y=s.y,c=COL[s.c];
   g.globalAlpha=1;
   g.fillStyle=c[1];rr(x-r*.32,y-r*1.35,r*.64,r*.8,r*.2);g.fill();       // barrel
   rr(x-r,y-r*.72,r*2,r*1.72,r*.55);g.fill();                              // base shade
   g.fillStyle=j?c[1]:c[0];rr(x-r,y-r*.82,r*2,r*1.6,r*.55);g.fill();
   if(!j){g.fillStyle=c[2];rr(x-r*.72,y-r*.68,r*1.44,r*.26,r*.13);g.fill()}
-  g.fillStyle=s.c==='B'||s.c==='R'?'#fff':'#5a3b00';
+  g.fillStyle='BRK'.includes(s.c)?'#fff':'#5a3b00';
   g.font=`800 ${Math.round(r*.82)}px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif`;
   g.textAlign='center';g.textBaseline='middle';g.fillText(s.n,x,y+r*.12);
 }
@@ -311,7 +327,7 @@ function touch(){touched=true;wake();if(!ctaOn&&state==='play'){ctaOn=true;$('ct
 cv.addEventListener('pointerdown',e=>{
   touch();if(state!=='play')return;
   const {lx,ly,lw,lh}=geo(),x=e.clientX,y=e.clientY;
-  if(y>ly-lh*.75){const i=Math.round((x-lx)/lw)+1;if(i>=0&&i<3&&Math.abs(x-(lx+(i-1)*lw))<lw*.5)send(i);return}
+  if(y>ly-H*.047){const i=Math.round((x-lx)/lw)+1;if(i>=0&&i<3&&Math.abs(x-(lx+(i-1)*lw))<lw*.5)send(i);return}
   if(y<H*.57&&!searching){try{cv.setPointerCapture(e.pointerId)}catch(_){}rotTo=null;spin=[0,0];drag={x,y,sum:0,at:performance.now(),id:e.pointerId}}
 });
 cv.addEventListener('pointermove',e=>{
